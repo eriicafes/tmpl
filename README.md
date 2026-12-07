@@ -415,6 +415,7 @@ It uses the same pending and error templates as `stream`.
 `await` blocks until an async value resolves and returns its data, failing the render when the value fails.
 `tryawait` blocks the same way but returns a result with `Ok`, `Data` and `Err` instead of failing.
 Both flush what has rendered so far before waiting.
+To wait for an async value in Go, use `tmpl.Await(ctx, value)`, or `tmpl.TryAwait(ctx, value)` to get a typed result.
 ```html
 {{ template "card" props "children" (tmpl "lazy" (await .LazyData)) }}
 

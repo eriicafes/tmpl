@@ -120,3 +120,15 @@ The pending and resolved templates must be valid children of the element contain
 To pass a streamed template as a prop instead of rendering it in place, use `streamtmpl "lazy" .LazyData` and render it with `render` where it is used. It streams exactly like `stream`.
 
 To wait for a value where it is used instead of streaming it, use `await`, or `tryawait` to handle a failed value in the template.
+
+To wait for a value in Go, use `tmpl.Await`. It returns the value's data, or its error when the value fails or the context is done first.
+Use `tmpl.TryAwait` to keep the value's error typed. It returns a result with `Ok`, `Data` and `Err`, and an error only when the context is done first.
+
+```go
+data, err := tmpl.Await(ctx, page.LazyData)
+
+result, err := tmpl.TryAwait(ctx, page.LazyData)
+if err == nil && !result.Ok {
+	// handle result.Err
+}
+```
