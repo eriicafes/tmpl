@@ -254,3 +254,119 @@ func TestServePublicProductionFile(t *testing.T) {
 		t.Fatalf("got body %q, want %q", got, want)
 	}
 }
+
+func TestViteTagsDynamicEntryAndDedupe(t *testing.T) {
+	manifest := `{
+		"app/main.tsx": {
+			"file": "assets/main.js",
+			"isEntry": true,
+			"imports": ["_react.js"],
+			"dynamicImports": ["app/pages/Home.tsx"]
+		},
+		"app/pages/Home.tsx": {
+			"file": "assets/Home.js",
+			"isDynamicEntry": true,
+			"css": ["assets/Home.css"],
+			"imports": ["_react.js"]
+		},
+		"_react.js": {
+			"file": "assets/react.js",
+			"css": ["assets/react.css"]
+		}
+	}`
+	v, err := New(Config{Output: fstest.MapFS{".vite/manifest.json": {Data: []byte(manifest)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tags, err := v.ViteTags("app/main.tsx", "app/pages/Home.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{
+		`<link rel="stylesheet" href="/assets/react.css">`,
+		`<script type="module" src="/assets/main.js"></script>`,
+		`<link rel="modulepreload" href="/assets/react.js">`,
+		`<link rel="stylesheet" href="/assets/Home.css">`,
+		`<link rel="modulepreload" href="/assets/Home.js">`,
+	}, "\n\t")
+	if got := string(tags); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+
+	if _, err := v.EntryTags("_react.js"); err == nil {
+		t.Fatal("expected error for a non-entry chunk")
+	}
+}
+
+func TestViteTagsEntryScriptWinsOverPreload(t *testing.T) {
+	manifest := `{
+		"app/main.tsx": {
+			"file": "assets/main.js",
+			"isEntry": true,
+			"dynamicImports": ["app/pages/Home.tsx"]
+		},
+		"app/pages/Home.tsx": {
+			"file": "assets/Home.js",
+			"isDynamicEntry": true,
+			"imports": ["app/main.tsx"]
+		}
+	}`
+	v, err := New(Config{Output: fstest.MapFS{".vite/manifest.json": {Data: []byte(manifest)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		inputs []string
+		want   []string
+	}{
+		{
+			inputs: []string{"app/pages/Home.tsx", "app/main.tsx"},
+			want: []string{
+				`<link rel="modulepreload" href="/assets/Home.js">`,
+				`<script type="module" src="/assets/main.js"></script>`,
+			},
+		},
+		{
+			inputs: []string{"app/main.tsx", "app/pages/Home.tsx"},
+			want: []string{
+				`<script type="module" src="/assets/main.js"></script>`,
+				`<link rel="modulepreload" href="/assets/Home.js">`,
+			},
+		},
+	}
+	for _, test := range tests {
+		tags, err := v.ViteTags(test.inputs...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := strings.Join(test.want, "\n\t"); string(tags) != want {
+			t.Errorf("%v expected: %q, got: %q", test.inputs, want, tags)
+		}
+	}
+}
+
+func TestVersion(t *testing.T) {
+	fsys := fstest.MapFS{".vite/manifest.json": {Data: []byte(`{}`)}}
+	v, err := New(Config{Output: fsys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Version() == "" {
+		t.Fatal("expected production version")
+	}
+	fsys[".vite/manifest.json"] = &fstest.MapFile{Data: []byte(`{"a":{}}`)}
+	v2, _ := New(Config{Output: fsys})
+	if v.Version() == v2.Version() {
+		t.Fatal("expected version to change with manifest")
+	}
+	fsys["importmap.json"] = &fstest.MapFile{Data: []byte(`{"imports":{"a":"./a.js"}}`)}
+	v3, _ := New(Config{Output: fsys})
+	if v2.Version() == v3.Version() {
+		t.Fatal("expected version to change with import map")
+	}
+	dev, _ := New(Config{Dev: true})
+	if dev.Version() != "" {
+		t.Fatal("expected empty development version")
+	}
+}

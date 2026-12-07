@@ -1,6 +1,8 @@
 package vite
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +39,7 @@ type Vite struct {
 	Manifest  Manifest
 	devOrigin *url.URL
 	importMap string
+	version   string
 }
 
 type Manifest map[string]ManifestChunk
@@ -107,6 +110,10 @@ func New(config Config) (*Vite, error) {
 		return v, err
 	}
 	v.importMap = importMap
+	h := sha256.New()
+	h.Write(b)
+	h.Write([]byte(importMap))
+	v.version = hex.EncodeToString(h.Sum(nil)[:16])
 	return v, nil
 }
 
@@ -154,6 +161,13 @@ func (v *Vite) devURL(name string) string {
 	return u.String()
 }
 
+// Version returns a hash of the Vite manifest that changes whenever the build
+// output changes. It returns an empty string in development.
+// Use it as the Inertia asset version.
+func (v *Vite) Version() string {
+	return v.version
+}
+
 // PublicPath returns the absolute path for an asset in the public directory.
 func (v *Vite) PublicPath(path string) string {
 	if v.Dev {
@@ -178,6 +192,7 @@ func (v *Vite) ReactRefresh() template.HTML {
 }
 
 // ViteTags returns required vite tags to be rendered in the html head.
+// Tags shared by several inputs, such as a common chunk's CSS, are emitted once.
 //
 // https://vite.dev/guide/backend-integration.html
 func (v *Vite) ViteTags(inputs ...string) (template.HTML, error) {
@@ -188,52 +203,104 @@ func (v *Vite) ViteTags(inputs ...string) (template.HTML, error) {
 	if v.Dev {
 		appendTag(tags, scriptTag(v.devURL("@vite/client")))
 	}
+	var entries []tag
+	seen := make(map[string]int)
 	for _, input := range inputs {
-		entry, err := v.EntryTags(input)
+		entry, err := v.entryTags(input)
 		if err != nil {
 			return "", err
 		}
-		appendTag(tags, string(entry))
+		for _, t := range entry {
+			i, ok := seen[t.path]
+			if !ok {
+				seen[t.path] = len(entries)
+				entries = append(entries, t)
+				continue
+			}
+			// An entry's script replaces a preload of the same file from an
+			// earlier input, so the entry still runs.
+			if t.script && !entries[i].script {
+				entries[i] = t
+			}
+		}
+	}
+	for _, t := range entries {
+		appendTag(tags, t.html)
 	}
 	return template.HTML(tags.String()), nil
 }
 
 // EntryTags returns the required Vite tags for one entry point.
+//
+// In production the input may also be a dynamic entry, such as a page
+// component loaded with import.meta.glob. Its CSS is linked and its chunks are
+// preloaded rather than executed, since the application imports it itself.
 func (v *Vite) EntryTags(input string) (template.HTML, error) {
+	entry, err := v.entryTags(input)
+	if err != nil {
+		return "", err
+	}
+	tags := make([]string, len(entry))
+	for i, tag := range entry {
+		tags[i] = tag.html
+	}
+	return template.HTML(strings.Join(tags, "\n\t")), nil
+}
+
+// tag is an HTML tag and the asset path it loads.
+// script reports whether the tag executes the asset.
+type tag struct {
+	path, html string
+	script     bool
+}
+
+func (v *Vite) entryTags(input string) ([]tag, error) {
 	input = strings.TrimSpace(input)
 	if v.Dev {
 		path := v.devURL(input)
 		if strings.HasSuffix(strings.ToLower(path), ".css") {
-			return template.HTML(cssTag(path)), nil
+			return []tag{{path: path, html: cssTag(path)}}, nil
 		}
-		return template.HTML(scriptTag(path)), nil
+		return []tag{{path, scriptTag(path), true}}, nil
 	}
 	chunk, ok := v.Manifest[input]
-	if !ok || !chunk.IsEntry {
-		return "", fmt.Errorf("entry point %q does not exist in vite manifest", input)
+	if !ok || !(chunk.IsEntry || chunk.IsDynamicEntry) {
+		return nil, fmt.Errorf("entry point %q does not exist in vite manifest", input)
 	}
-	tags := new(strings.Builder)
-	for _, css := range chunk.Css {
-		appendTag(tags, cssTag(v.PublicPath(css)))
+	var tags []tag
+	css := func(file string) {
+		path := v.PublicPath(file)
+		tags = append(tags, tag{path: path, html: cssTag(path)})
+	}
+	for _, file := range chunk.Css {
+		css(file)
 	}
 	chunks := importedChunks(v.Manifest, &chunk)
 	for _, ch := range chunks {
-		for _, css := range ch.Css {
-			appendTag(tags, cssTag(v.PublicPath(css)))
+		for _, file := range ch.Css {
+			css(file)
 		}
 	}
 	path := v.PublicPath(chunk.File)
-	if strings.HasSuffix(strings.ToLower(path), ".css") {
-		appendTag(tags, cssTag(path))
-	} else {
-		appendTag(tags, scriptTag(path))
+	switch {
+	case strings.HasSuffix(strings.ToLower(path), ".css"):
+		tags = append(tags, tag{path: path, html: cssTag(path)})
+	case chunk.IsEntry:
+		tags = append(tags, tag{path: path, html: scriptTag(path), script: true})
+	default:
+		tags = append(tags, tag{path: path, html: preloadTag(path)})
 	}
 	for _, ch := range chunks {
 		if !strings.HasSuffix(strings.ToLower(ch.File), ".css") {
-			appendTag(tags, fmt.Sprintf(`<link rel="modulepreload" href="%s">`, template.HTMLEscapeString(v.PublicPath(ch.File))))
+			path := v.PublicPath(ch.File)
+			tags = append(tags, tag{path: path, html: preloadTag(path)})
 		}
 	}
-	return template.HTML(tags.String()), nil
+	return tags, nil
+}
+
+func preloadTag(path string) string {
+	return fmt.Sprintf(`<link rel="modulepreload" href="%s">`, template.HTMLEscapeString(path))
 }
 
 func scriptTag(path string) string {

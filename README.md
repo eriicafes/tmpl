@@ -9,6 +9,9 @@ Tmpl organizes the way load [go templates](https://pkg.go.dev/html/template) and
 Tmpl provides first-party support for [Vite](https://vite.dev).
 See [Vite integration](vite/README.md) section.
 
+Tmpl also implements the server side of [Inertia.js](https://inertiajs.com).
+See [Inertia integration](inertia/README.md) section.
+
 ## Installation
 
 ```sh
@@ -23,6 +26,7 @@ go get github.com/eriicafes/tmpl
 - Pure [go templates](https://pkg.go.dev/html/template) (zero dependencies, zero code generation)
 - [HTML streaming](html-streaming.md) support
 - First-party [Vite integration](vite/README.md)
+- First-party [Inertia integration](inertia/README.md)
 
 ## Setup
 

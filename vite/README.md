@@ -175,6 +175,18 @@ only a particular page needs.
 {{ vite_entry "app/pages/profile.ts" }}
 ```
 
+Tags shared by several inputs, such as the CSS of a common chunk, are emitted
+once.
+
+In production an input may also be a dynamic entry, such as a page component
+loaded with `import.meta.glob`. Its CSS is linked and its chunks are preloaded
+instead of executed, so the first page renders styled without waiting for the
+application to import it. This is how Inertia root views load the current page:
+
+```html
+{{ vite "app/app.tsx" (print "app/pages/" .Component ".tsx") }}
+```
+
 #### vite_react_refresh
 
 vite_react_refresh returns the react refresh preamble.
@@ -211,6 +223,12 @@ development-only template behavior.
   <script>console.info("development mode")</script>
 {{ end }}
 ```
+
+### Asset version
+
+`Version` returns a hash of the Vite manifest that changes with every build,
+and an empty string in development. Use it as the
+[Inertia asset version](../inertia/README.md#asset-versioning).
 
 ### Vite 8 import maps
 
