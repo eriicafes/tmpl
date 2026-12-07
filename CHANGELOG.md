@@ -1,5 +1,13 @@
 # tmpl
 
+## 0.17.0
+
+### Minor Changes
+
+- a141725: Add Await and TryAwait to wait for an async value in Go
+- b9ffc66: Add the inertia package for Inertia.js pages with an inertiatest helper
+- b9ffc66: Add Vite asset versions, dynamic entry tags and tag deduplication
+
 ## 0.16.0
 
 ### Minor Changes
