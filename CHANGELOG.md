@@ -1,5 +1,11 @@
 # tmpl
 
+## 0.18.0
+
+### Minor Changes
+
+- 7b6f3be: Add json and attrs template funcs
+
 ## 0.17.0
 
 ### Minor Changes
