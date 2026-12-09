@@ -42,8 +42,9 @@ type Map map[string]any
 
 // Templates stores parsed template sets.
 type Templates struct {
-	parsed map[string]*template.Template
-	pools  sync.Map // map[*template.Template]*sync.Pool
+	parsed   map[string]*template.Template
+	pools    sync.Map // map[*template.Template]*sync.Pool
+	attrSets sync.Map // map[*template.Template]*attrSet
 }
 
 type templatesParser struct {

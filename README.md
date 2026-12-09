@@ -323,6 +323,52 @@ Composes HTML class from successive arguments.
 <div class="{{ $class }}">...</div>
 ```
 
+### json
+Encodes a value as JSON. The output is safe inside a script element.
+```html
+<script type="application/json">{{ json .Data }}</script>
+<div data-config="{{ json .Config }}"></div>
+```
+
+### attrs
+Renders HTML attributes from successive arguments. A `true` value renders the
+attribute name alone, and `false` or `nil` omits it. String literals are trusted
+like the rest of the template, and other values are escaped for their attribute.
+
+```html
+<button {{ attrs "type" "submit" "disabled" .disabled }}>Save</button>
+```
+
+Use `attrs` to pass any attributes to a component.
+
+```html
+<!-- button.html -->
+<button {{ .attrs }}>
+    {{ .text }}
+</button>
+
+<!-- index.html -->
+{{ template "button" props
+    "text" "Save"
+    "attrs" (attrs "class" "w-full" "data-on:click" "@post('/posts')")
+}}
+```
+
+To merge attributes, pass the result of `attrs` in place of a name and value.
+Attributes render in the order given.
+
+```html
+<!-- button.html -->
+<button {{ attrs "type" "button" .attrs }}>
+    {{ .text }}
+</button>
+
+<!-- renders -->
+<button type="button" class="w-full" data-on:click="@post(&#39;/posts&#39;)">
+    Save
+</button>
+```
+
 ### tmpl & render
 Go Templates does not have a clear way to render component content, so you
 otherwise have to rely on overriding associated template definitions, which has

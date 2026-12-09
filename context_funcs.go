@@ -12,6 +12,7 @@ import (
 type contextFuncs struct {
 	template *template.Template
 	session  *session
+	attrSet  *attrSet
 }
 
 func (r *contextFuncs) funcMap() template.FuncMap {
@@ -21,6 +22,7 @@ func (r *contextFuncs) funcMap() template.FuncMap {
 		"await":    r.await,
 		"tryawait": r.tryawait,
 		"children": r.children,
+		"attrs":    r.attrSet.attrs,
 	}
 }
 

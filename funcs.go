@@ -1,6 +1,7 @@
 package tmpl
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 )
@@ -11,6 +12,7 @@ var funcMap = template.FuncMap{
 	"map":        mapFunc,
 	"props":      mapFunc,
 	"clsx":       clsxFunc,
+	"json":       jsonFunc,
 }
 
 func mapFunc(v ...any) (map[string]any, error) {
@@ -71,4 +73,14 @@ func clsxFunc(values ...any) (string, error) {
 		return "", fmt.Errorf("expected a string after match condition")
 	}
 	return result, nil
+}
+
+// jsonFunc encodes v as JSON. json.Marshal escapes <, > and &, so the result
+// is safe inside a script element.
+func jsonFunc(v any) (template.JS, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	return template.JS(b), nil
 }

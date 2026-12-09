@@ -1,8 +1,10 @@
 package tmpl
 
 import (
+	"html/template"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -181,5 +183,46 @@ func TestClsx(t *testing.T) {
 		if output != test.output {
 			t.Errorf("expected: %q got: %q", test.output, output)
 		}
+	}
+}
+
+func TestJSON(t *testing.T) {
+	data := map[string]any{"s": "</script>&", "n": 1}
+	tests := []struct {
+		name   string
+		text   string
+		output string
+	}{
+		{
+			name:   "script",
+			text:   `<script>var d = {{ json . }}</script>`,
+			output: `<script>var d = {"n":1,"s":"\u003c/script\u003e\u0026"}</script>`,
+		},
+		{
+			name:   "json script",
+			text:   `<script type="application/json">{{ json . }}</script>`,
+			output: `<script type="application/json">{"n":1,"s":"\u003c/script\u003e\u0026"}</script>`,
+		},
+		{
+			name:   "attribute",
+			text:   `<div data-x="{{ json . }}"></div>`,
+			output: `<div data-x="{&#34;n&#34;:1,&#34;s&#34;:&#34;\u003c/script\u003e\u0026&#34;}"></div>`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			tp := template.Must(template.New("").Funcs(funcMap).Parse(test.text))
+			var b strings.Builder
+			if err := tp.Execute(&b, data); err != nil {
+				t.Fatal(err)
+			}
+			if b.String() != test.output {
+				t.Errorf("expected: %s got: %s", test.output, b.String())
+			}
+		})
+	}
+
+	if _, err := jsonFunc(func() {}); err == nil {
+		t.Error("expected err for unsupported value")
 	}
 }

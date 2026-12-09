@@ -84,6 +84,16 @@ func streamLeaf(node tmplnode) (string, bool) {
 	}
 }
 
+// attrSet returns the attrSet shared by the clones of parsed. Clones keep the
+// string memory of parsed, so its literals hold for all of them.
+func (t *Templates) attrSet(parsed *template.Template) *attrSet {
+	if s, ok := t.attrSets.Load(parsed); ok {
+		return s.(*attrSet)
+	}
+	s, _ := t.attrSets.LoadOrStore(parsed, newAttrSet(parsed))
+	return s.(*attrSet)
+}
+
 func (t *Templates) checkout(parsed *template.Template) (*contextFuncs, *sync.Pool, error) {
 	poolValue, ok := t.pools.Load(parsed)
 	if !ok {
@@ -97,7 +107,7 @@ func (t *Templates) checkout(parsed *template.Template) (*contextFuncs, *sync.Po
 	if err != nil {
 		return nil, pool, err
 	}
-	funcs := &contextFuncs{template: clone}
+	funcs := &contextFuncs{template: clone, attrSet: t.attrSet(parsed)}
 	clone.Funcs(funcs.funcMap())
 	return funcs, pool, nil
 }
